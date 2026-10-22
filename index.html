@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Kraken Reef</title>
+<!-- iPad mini 2 (iOS 12): so imagem + JS ES5. Tela cheia ao abrir pelo icone da Tela de Inicio.
+     Publicada em https://kraken-reef.github.io/kraken-tela/ pelo publicar-tela.py. -->
+<link rel="apple-touch-icon" href="icone.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- 11/12 (v16, skill mobile-native): abertura escura no lugar do clarao branco ao abrir pelo icone.
+     iPad mini 2 (768x1024 @2x); imagens do gerar-abertura.py. O iOS so le ao ADICIONAR o icone a Tela de Inicio. -->
+<link rel="apple-touch-startup-image" href="abertura-paisagem.png"
+      media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+<link rel="apple-touch-startup-image" href="abertura-retrato.png"
+      media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<style>
+  html, body { margin: 0; height: 100%; background: #060B14; overflow: hidden; }
+  /* duas imagens empilhadas: a nova aparece por cima e a outra some (troca suave) */
+  .q { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0;
+       -webkit-transition: opacity .3s ease; transition: opacity .3s ease; pointer-events: none;
+       -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .q.on { opacity: 1; }
+  /* a imagem nao recebe toque: no iOS 12, tocar numa <img> travava o painel */
+  #toque { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; cursor: pointer;
+           -webkit-tap-highlight-color: rgba(0,0,0,0); -webkit-touch-callout: none;
+           -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  #pontos { position: fixed; left: 0; right: 0; bottom: 7px; z-index: 3; text-align: center; font-size: 0; }
+  #pontos i { display: inline-block; width: 6px; height: 6px; margin: 0 4px; border-radius: 3px;
+              background: rgba(255,255,255,.22); }
+  #pontos i.on { background: rgba(255,255,255,.9); }
+  #noite { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; background: #000;
+           opacity: 0; pointer-events: none; -webkit-transition: opacity 3s; transition: opacity 3s; }
+  /* 28/11 (v13): temperatura ao vivo no vao do cabecalho, entre "SYSTEM" e "Dia N" (igual em todas as telas).
+     Em % da tela: o iPad e' 4:3 como as imagens, entao bate com o desenho. Fica sob o veu da noite e sob o toque. */
+  /* a caixa tem o tamanho exato da imagem (4:3, centrada como o object-fit: contain): o campo fica no vao certo em qualquer tela */
+  #caixa { position: fixed; left: 50%; top: 50%; width: 100vw; height: 75vw; max-width: 133.333vh; max-height: 100vh;
+           -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); z-index: 4; pointer-events: none; }
+  #temp { position: absolute; right: 19.6%; top: 2.2%; display: none; text-align: right; color: #fff;
+          font-family: "DIN Alternate", "DIN Condensed", Bahnschrift, "Helvetica Neue", sans-serif; font-weight: bold;
+          pointer-events: none; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+  #temp b { font-size: 4.6vw; font-size: min(4.6vw, 6.133vh); line-height: 1; }
+  #temp small { font-size: 2vw; font-size: min(2vw, 2.667vh); margin-left: .15em; }
+  #temp div { font-size: 1.45vw; font-size: min(1.45vw, 1.933vh); font-weight: normal; color: rgba(255,255,255,.65);
+              margin-top: .35vw; white-space: nowrap; }
+  #temp.fora b { color: rgb(253,186,116); }        /* mesmo LARANJA do painel-ipad.py: fora do ideal */
+  #temp.velho b, #temp.velho small { color: rgba(255,255,255,.35); }
+  /* 01/12 (v15): quadro dos coolers sobre a tela 0. Layout em px de 1280x960 (os mesmos do painel-ipad.py: cartao em x 28, y 813,
+     1224 x 118); #cin e' reduzido pelo JS ate a largura da caixa. Fica sob o veu da noite e sob o toque. */
+  #cooler { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; overflow: hidden; pointer-events: none; }
+  #cin { position: absolute; left: 0; top: 0; width: 1280px; height: 960px; -webkit-transform-origin: 0 0; transform-origin: 0 0;
+         color: #fff; font-family: "DIN Alternate", "DIN Condensed", Bahnschrift, "Helvetica Neue", sans-serif; }
+  #cin div, #cin svg { position: absolute; }
+  #chel { left: 54px; top: 855px; width: 68px; height: 68px; }
+  #chel .pas { fill: #7b8aa0; } #chel .anel { stroke: rgba(123,138,160,.5); }
+  #chel.on .pas { fill: #5ec8ff; } #chel.on .anel { stroke: rgba(94,200,255,.45); }
+  #chel.on .rot { -webkit-transform-origin: 50px 50px; transform-origin: 50px 50px;
+                  -webkit-animation: gira 1.1s linear infinite; animation: gira 1.1s linear infinite; }
+  @-webkit-keyframes gira { to { -webkit-transform: rotate(360deg); } }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  #chv { left: 142px; top: 846px; font-size: 70px; font-weight: bold; line-height: 1; white-space: nowrap; }
+  #chv small { font-size: 32px; margin-left: 8px; color: rgba(255,255,255,.65); }
+  #chs { left: 360px; top: 826px; font-size: 24px; line-height: 1; white-space: nowrap; color: rgba(255,255,255,.65); }
+  #chs b { color: #5ec8ff; font-weight: bold; }
+  #cpista { left: 388px; top: 869px; width: 440px; height: 28px; overflow: hidden; border-radius: 6px; }
+  #cpista i { position: absolute; top: 0; height: 28px; background: #5ec8ff; }
+  .cdia { width: 56px; text-align: center; font-size: 19px; line-height: 1; color: rgba(255,255,255,.65); }
+  .cdia.v { top: 832px; color: #fff; font-weight: bold; } .cdia.d { top: 904px; font-size: 18px; }
+  .cdia.b { background: rgba(94,200,255,.6); border-radius: 3px 3px 0 0; }
+  #diag { position: fixed; left: 8px; bottom: 20px; z-index: 6; display: none; pointer-events: none;
+          font: 14px/1.4 Menlo, monospace; color: #fff; background: rgba(0,0,0,.75); padding: 6px 10px;
+          border-radius: 6px; white-space: pre; }
+</style>
+</head>
+<body>
+<img id="a" class="q" alt="" draggable="false">
+<img id="b" class="q" alt="" draggable="false">
+<div id="pontos"></div>
+<div id="caixa"><div id="cooler"><div id="cin"></div></div><div id="temp"><b id="tv"></b><small>°C</small><div id="tx"></div></div></div>
+<div id="noite"></div>
+<div id="diag"></div>
+<div id="toque"></div>
+<script>
+  // A ordem das telas vem do telas.json (o painel-ipad.py decide; aqui nada e' contado a mao).
+  // 6 s por quadro e troca de .3 s (29/10, eram 5 s); tocar adianta e o relogio recomeca do toque; ao fim da volta recarrega tudo.
+  // 29/10 (v9): saiu a barrinha do tempo na borda de baixo (pedido dele).
+  // 23/10 (v5): troca suave, pontinhos de posicao e modo noite (22h-7h).
+  // 01/11 (v10): saiu a faixa amarela "painel sem atualizar ha X" (pedido dele: dia sem rotina nao e' painel quebrado).
+  // Licoes do iOS 12: o toque vai numa camada propria (nunca na <img>), o toque so marca o pedido
+  // e o relogio de 1 s faz o trabalho, qualquer erro de JS recarrega em 5 s. #debug mostra o estado.
+  // 07/11 (v11): so recarrega se o site responder 200. Antes, um reload num soluco do GitHub
+  // trazia a pagina de erro dele (unicornio), que nao tem script e ficava presa para sempre.
+  var VERSAO = '11/12 v17';   // v17: temperatura 1,4% mais a esquerda (o "°C" encostava no "Dia 100", 3 digitos)
+  // v16: tela de abertura escura (sem mudanca no script)
+  // v15   // v14: campo da temperatura preso ao retangulo da imagem (janela larga cobria o "Dia N")
+  // 28/11 (v13): temperatura ao vivo. A placa ESP32 manda a cada 60 s para o canal publico do ThingSpeak
+  // (field1 = agora, field2 = maxima do dia, field3 = minima do dia); aqui se le a cada 30 s.
+  // Leitura com mais de 5 min = numero apagado + "sem sinal ha N min" (numero parado nao pode parecer ao vivo).
+  // Faixa ideal = faixas.csv (25 a 27 em 28/11); fora dela o numero fica laranja, como no painel.
+  var TS_CANAL = '3601084', IDEAL_MIN = 25, IDEAL_MAX = 27, VELHO_MIN = 5;
+  function virgula(v) { return parseFloat(v).toFixed(1).replace('.', ','); }
+  function temperatura() {
+    if (!TS_CANAL) return;
+    var x = new XMLHttpRequest();
+    x.open('GET', 'https://api.thingspeak.com/channels/' + TS_CANAL + '/feeds/last.json?' + Date.now(), true);
+    x.onload = function () {
+      try {
+        var j = JSON.parse(x.responseText), t = parseFloat(j.field1);
+        if (isNaN(t)) return;
+        var min = Math.floor((Date.now() - Date.parse(j.created_at)) / 60000);
+        pegar('tv').textContent = virgula(t);
+        pegar('tx').textContent = min >= VELHO_MIN ? 'sem sinal há ' + (min < 120 ? min + ' min' : Math.floor(min / 60) + ' h')
+          : 'água · máx ' + virgula(j.field2) + ' · mín ' + virgula(j.field3);
+        pegar('temp').className = min >= VELHO_MIN ? 'velho' : (t < IDEAL_MIN || t > IDEAL_MAX ? 'fora' : '');
+        pegar('temp').style.display = 'block';
+      } catch (e) { d.erro = 'temperatura: ' + e.message; }
+    };
+    x.send();
+  }
+
+  // 01/12 (v15): quadro "Coolers ligados hoje" (tela 0). Os coolers nao tem sensor: o estado e' DEDUZIDO da temperatura da agua
+  // com a histerese do STC-1000 (liga acima de COOLER_LIGA, desliga abaixo de COOLER_DESLIGA, no meio vale o ultimo estado),
+  // olhando uma leitura a cada 2 min do historico do ThingSpeak (field1). Lacuna maior que 10 min (placa desligada na TPA) nao conta.
+  var COOLER_LIGA = 26.8, COOLER_DESLIGA = 26.4, COOLER_PASSO = 2, COOLER_LACUNA = 10, HIST = [], histOk = false;
+  var SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  function dois(n) { return (n < 10 ? '0' : '') + n; }
+  function utc(ms) {
+    var q = new Date(ms);
+    return q.getUTCFullYear() + '-' + dois(q.getUTCMonth() + 1) + '-' + dois(q.getUTCDate()) + '%20' +
+           dois(q.getUTCHours()) + ':' + dois(q.getUTCMinutes()) + ':' + dois(q.getUTCSeconds());
+  }
+  function horas(m) { return (Math.round(m / 6) / 10).toFixed(1).replace('.', ','); }   // minutos -> horas com 1 casa
+  function chaveDia(q) { return q.getFullYear() + '-' + q.getMonth() + '-' + q.getDate(); }
+  function coolerMontar() {
+    var pa = 'M50 50 C38 40 38 14 50 8 C62 14 62 40 50 50Z';
+    var h = '<svg id="chel" viewBox="0 0 100 100"><circle class="anel" cx="50" cy="50" r="46" fill="none" stroke-width="3"/>' +
+      '<g class="rot"><path class="pas" d="' + pa + '"/><path class="pas" transform="rotate(120 50 50)" d="' + pa + '"/>' +
+      '<path class="pas" transform="rotate(240 50 50)" d="' + pa + '"/></g>' +
+      '<circle cx="50" cy="50" r="6" fill="#060B14" stroke="#7b8aa0" stroke-width="3"/></svg>' +
+      '<div id="chv"></div><div id="chs"></div><div id="cpista"></div>';
+    for (var k = 0; k < 5; k++) {
+      var x = 870 + k * 67.5;
+      h += '<div class="cdia v" id="cv' + k + '" style="left:' + x + 'px"></div><div class="cdia b" id="cb' + k + '" style="left:' + x + 'px"></div>' +
+           '<div class="cdia d" id="cd' + k + '" style="left:' + x + 'px"></div>';
+    }
+    pegar('cin').innerHTML = h;
+  }
+  function coolerCalcular() {
+    var agora = new Date(), zero = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime();
+    var dias = {}, primeira = {}, segs = [], lig = null, desde = 0, ult = 0;
+    for (var k = 0; k < HIST.length; k++) {
+      var t = Date.parse(HIST[k].created_at), v = parseFloat(HIST[k].field1);
+      if (isNaN(t) || isNaN(v)) continue;
+      if (ult && t - ult < COOLER_PASSO * 60000 - 5000) continue;
+      var antes = lig;
+      if (lig === null) lig = v >= (COOLER_LIGA + COOLER_DESLIGA) / 2;
+      else if (v >= COOLER_LIGA) lig = true;
+      else if (v <= COOLER_DESLIGA) lig = false;
+      if (lig !== antes) desde = t;
+      var q = new Date(t), dia = chaveDia(q), z = new Date(q.getFullYear(), q.getMonth(), q.getDate()).getTime();
+      if (primeira[dia] === undefined) primeira[dia] = (t - z) / 60000;
+      var gap = ult ? (t - ult) / 60000 : 0;
+      if (ult && gap <= COOLER_LACUNA && lig) {
+        dias[dia] = (dias[dia] || 0) + gap;
+        if (t >= zero) { var a = Math.max(ult, zero); segs.push([(a - zero) / 60000, (t - zero) / 60000]); }
+      }
+      ult = t;
+    }
+    return { dias: dias, primeira: primeira, segs: segs, lig: lig, desde: desde, ult: ult, agora: agora };
+  }
+  function coolerDesenhar() {
+    var r = coolerCalcular(), hoje = r.agora;
+    var velho = !r.ult || (Date.now() - r.ult) / 60000 >= VELHO_MIN * 3;
+    pegar('chel').setAttribute('class', !velho && r.lig ? 'on' : '');
+    pegar('chv').innerHTML = horas(r.dias[chaveDia(hoje)] || 0) + '<small>h</small>';
+    var d0 = new Date(r.desde), hh = dois(d0.getHours()) + 'h' + dois(d0.getMinutes());
+    pegar('chs').innerHTML = velho ? 'sem sinal da placa' : (r.lig ? '<b>ligados agora</b>' : 'desligados') + ' · desde ' + hh;
+    var p = '', s, u;
+    for (var k = 0; k < r.segs.length; k++) {   // une os pedaços colados
+      s = r.segs[k]; u = r.segs[k + 1];
+      while (u && u[0] - s[1] < 0.5) { s = [s[0], u[1]]; k++; u = r.segs[k + 1]; }
+      p += '<i style="left:' + (s[0] / 1440 * 440) + 'px;width:' + Math.max(1, (s[1] - s[0]) / 1440 * 440) + 'px"></i>';
+    }
+    pegar('cpista').innerHTML = p;
+    var vals = [], mx = 600;                     // escala das barras: 10 h (ou o maior dia, se passar)
+    for (var j = 5; j >= 1; j--) {
+      var q = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - j), c = chaveDia(q);
+      var ok = r.primeira[c] !== undefined && r.primeira[c] <= 120;   // dia que so comecou a ser medido depois das 2h nao esta completo
+      vals.push({ n: SEM[q.getDay()], m: ok ? (r.dias[c] || 0) : null });
+      if (ok && (r.dias[c] || 0) > mx) mx = r.dias[c];
+    }
+    for (var i = 0; i < 5; i++) {
+      var V = vals[i], alt = V.m === null ? 0 : Math.round(V.m / mx * 38), b = pegar('cb' + i);
+      pegar('cv' + i).textContent = V.m === null ? '–' : horas(V.m);
+      pegar('cd' + i).textContent = i === 4 ? 'ontem' : V.n;
+      b.style.top = (899 - alt) + 'px'; b.style.height = alt + 'px';
+    }
+  }
+  function coolerEscala() {
+    var sc = 'scale(' + pegar('caixa').offsetWidth / 1280 + ')';
+    pegar('cin').style.webkitTransform = sc; pegar('cin').style.transform = sc;
+  }
+  function coolerVisivel() { pegar('cooler').style.display = (mostrando && histOk) ? 'block' : 'none'; }
+  function cooler() {
+    var x = new XMLHttpRequest(), url = 'https://api.thingspeak.com/channels/' + TS_CANAL + '/fields/1.json?results=8000&';
+    if (HIST.length) url += 'start=' + utc(Date.parse(HIST[HIST.length - 1].created_at) + 1000) + '&';
+    x.open('GET', url + Date.now(), true);
+    x.onload = function () {
+      try {
+        HIST = HIST.concat(JSON.parse(x.responseText).feeds || []);
+        var corte = Date.now() - 6.3 * 86400000;           // so guarda o que cabe nas barras
+        while (HIST.length && Date.parse(HIST[0].created_at) < corte) HIST.shift();
+        histOk = HIST.length > 0;
+        if (histOk) { if (!pegar('chv')) coolerMontar(); coolerDesenhar(); coolerEscala(); coolerVisivel(); }
+      } catch (e) { d.erro = 'coolers: ' + e.message; }
+    };
+    x.send();
+  }
+  function recarregar() {
+    var x = new XMLHttpRequest();
+    x.open('GET', 'index.html?' + Date.now(), true);
+    x.onload = function () {
+      if (x.status === 200 && x.responseText.indexOf('VERSAO') > 0) location.reload();
+      else { d.falhou++; ultima = Date.now(); pos = 0; }   // segue mostrando as telas antigas e tenta na proxima volta
+    };
+    x.onerror = function () { d.falhou++; ultima = Date.now(); pos = 0; };
+    x.send();
+  }
+  var PASSO = 6000, NOITE_DE = 22, NOITE_ATE = 7, ESCURO = 0.7;
+  var mostrando = false, seq = ['tela-ipad-0.png'], pos = 0, ultima = 0, pedido = false, gerado = 0, pronto = false;
+  var imgs = [document.getElementById('a'), document.getElementById('b')], vis = 0;
+  var d = { tiques: 0, toques: 0, cliques: 0, carregou: 0, falhou: 0, erro: '-' };
+
+  function pegar(id) { return document.getElementById(id); }
+
+  function lista(fim) {
+    var x = new XMLHttpRequest();
+    x.open('GET', 'telas.json?' + Date.now(), true);
+    x.onload = function () {
+      try {
+        var j = JSON.parse(x.responseText);
+        if (j.seq && j.seq.length) seq = j.seq;
+        gerado = j.gerado || 0;
+      } catch (e) { d.erro = 'telas.json: ' + e.message; }
+      fim();
+    };
+    x.onerror = function () { d.falhou++; fim(); };
+    x.send();
+  }
+
+  function pontos() {                          // um ponto por tela diferente, na ordem em que aparecem
+    var vistos = {}, html = '';
+    for (var k = 0; k < seq.length; k++) {
+      if (!vistos[seq[k]]) { vistos[seq[k]] = 1; html += '<i data-t="' + seq[k] + '"></i>'; }
+    }
+    pegar('pontos').innerHTML = html;
+  }
+
+  function marcar(nome) {
+    var is = pegar('pontos').getElementsByTagName('i');
+    for (var k = 0; k < is.length; k++) is[k].className = is[k].getAttribute('data-t') === nome ? 'on' : '';
+  }
+
+  function mostrar() {
+    ultima = Date.now();
+    if (pos >= seq.length) { recarregar(); return; }
+    var nome = seq[pos++], nova = new Image();
+    nova.onload = function () {               // so troca depois de baixar: sem tela preta no meio
+      var prox = imgs[1 - vis];
+      prox.src = nova.src;
+      prox.className = 'q on';
+      imgs[vis].className = 'q';
+      vis = 1 - vis;
+      d.carregou++;
+      marcar(nome);
+      mostrando = nome === 'tela-ipad-0.png'; coolerVisivel();
+    };
+    nova.onerror = function () { d.falhou++; };
+    nova.src = nome + '?' + gerado;            // 07/11: muda so quando as telas mudam; antes ?hora baixava ~14 GB/dia
+  }
+
+  function idade(ms) {
+    var h = Math.floor(ms / 3600000);
+    return h >= 48 ? Math.floor(h / 24) + ' dias' : h + ' horas';
+  }
+
+  pegar('toque').addEventListener('touchend', function (e) { e.preventDefault(); d.toques++; pedido = true; }, false);
+  pegar('toque').addEventListener('click', function () { d.cliques++; pedido = true; }, false);  // computador
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  if (location.hash === '#debug') pegar('diag').style.display = 'block';
+
+  setInterval(function () {
+    d.tiques++;
+    if (!pronto) return;
+    if (pedido || Date.now() - ultima >= PASSO) { pedido = false; mostrar(); }
+    var h = new Date().getHours();
+    pegar('noite').style.opacity = (h >= NOITE_DE || h < NOITE_ATE) ? ESCURO : 0;
+    if (location.hash === '#debug') {
+      pegar('diag').textContent = 'versao ' + VERSAO + '\nquadro ' + pos + '/' + seq.length + '  relogio ' + d.tiques +
+        '\ntroca em ' + Math.max(0, Math.round((PASSO - (Date.now() - ultima)) / 1000)) + ' s' +
+        '\ntoques ' + d.toques + '  cliques ' + d.cliques +
+        '\nimagens ok ' + d.carregou + '  falhas ' + d.falhou +
+        '\ngerado ha ' + (gerado ? idade(Date.now() - gerado) : '?') + '\nerro ' + d.erro;
+    }
+  }, 1000);
+  window.onerror = function (msg) { d.erro = String(msg); setTimeout(recarregar, 5000); };
+  lista(function () { pontos(); pronto = true; mostrar(); });
+  temperatura();
+  setInterval(temperatura, 30000);
+  cooler();
+  setInterval(cooler, 60000);
+  setInterval(coolerEscala, 2000);
+</script>
+</body>
+</html>
